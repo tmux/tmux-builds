@@ -84,7 +84,6 @@ jobs:
         run: ./scripts/build_ncurses.sh
 
       - name: Build utf8proc
-        if: matrix.os == 'macos'
         run: ./scripts/build_utf8proc.sh
 
       - name: Build tmux

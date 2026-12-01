@@ -41,13 +41,13 @@ CONFIGURE_FLAGS=(
     CFLAGS="-I${PREFIX}/include"
     LDFLAGS="-L${PREFIX}/lib"
     CPPFLAGS="-I${PREFIX}/include"
+    --enable-utf8proc
+    LIBUTF8PROC_CFLAGS="-I${PREFIX}/include"
+    LIBUTF8PROC_LIBS="${PREFIX}/lib/libutf8proc.a"
 )
 
 if $IS_MACOS; then
     CONFIGURE_FLAGS+=(
-        --enable-utf8proc
-        LIBUTF8PROC_CFLAGS="-I${PREFIX}/include"
-        LIBUTF8PROC_LIBS="${PREFIX}/lib/libutf8proc.a"
         --disable-jemalloc
     )
 else

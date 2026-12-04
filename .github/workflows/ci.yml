@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tmux_version:
+        description: tmux release to build (e.g. 3.8), "preview" for upstream master, or empty for the latest release
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      tmux_version: ${{ steps.resolve.outputs.tmux_version }}
+    steps:
+      # Building a fixed release rather than upstream master keeps PR results
+      # independent of whatever state tmux master is in that day.
+      - name: Resolve tmux version
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.tmux_version }}
+        run: |
+          VERSION="$REQUESTED_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(gh release view --repo tmux/tmux --json tagName --jq .tagName)"
+          fi
+          echo "Building tmux $VERSION"
+          echo "tmux_version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: setup
+    uses: ./.github/workflows/build.yml
+    with:
+      tmux_version: ${{ needs.setup.outputs.tmux_version }}
+      archive_version: ${{ needs.setup.outputs.tmux_version }}-ci

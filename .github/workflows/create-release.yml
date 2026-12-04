@@ -22,6 +22,7 @@ jobs:
       release_tag: ${{ steps.meta.outputs.release_tag }}
       upstream_changed: ${{ steps.check_changes.outputs.upstream_changed }}
       upstream_head_sha: ${{ steps.tmux_head.outputs.upstream_head_sha }}
+      archive_version: ${{ steps.archive_version.outputs.archive_version }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -57,6 +58,19 @@ jobs:
           HEAD_SHA=$(git rev-parse --short=8 HEAD)
           echo "upstream_head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Compute archive version
+        id: archive_version
+        env:
+          IS_PREVIEW: ${{ steps.set_type.outputs.is_preview }}
+          HEAD_SHA: ${{ steps.tmux_head.outputs.upstream_head_sha }}
+        run: |
+          if [ "$IS_PREVIEW" = "true" ]; then
+            VERSION="$(date +%Y%m%d)-$HEAD_SHA"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "archive_version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Determine if build is needed
         if: ${{ steps.set_type.outputs.is_preview == 'true' }}
         id: check_changes
@@ -86,106 +100,12 @@ jobs:
 
 
   build:
-    name: Build tmux (${{ matrix.os }}-${{ matrix.arch }})
     needs: setup
     if: ${{ needs.setup.outputs.is_preview == 'false' || needs.setup.outputs.upstream_changed == 'true' }}
-    env:
-      TMUX_VERSION: ${{ needs.setup.outputs.tmux_version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: linux
-            arch: x86_64
-            runs_on: ubuntu-24.04
-          - os: linux
-            arch: arm64
-            runs_on: ubuntu-24.04-arm
-          - os: macos
-            arch: x86_64
-            runs_on: macos-15-intel
-          - os: macos
-            arch: arm64
-            runs_on: macos-15
-
-
-    runs-on: ${{ matrix.runs_on }}
-    steps:
-      - name: Install build dependencies (Linux)
-        if: matrix.os == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-              automake \
-              bison \
-              build-essential \
-              git \
-              tar \
-              pkg-config \
-              wget
-
-      - name: Install build dependencies (macOS)
-        if: matrix.os == 'macos'
-        run: |
-          brew update
-          brew install \
-              automake \
-              bison
-
-      - name: Checkout repo
-        uses: actions/checkout@v6
-
-      - name: Set versions
-        run: |
-          echo "Loading versions from versions.env"
-          source versions.env
-          echo "MUSL_VERSION=$MUSL_VERSION" >> "$GITHUB_ENV"
-          echo "LIBEVENT_VERSION=$LIBEVENT_VERSION" >> "$GITHUB_ENV"
-          echo "NCURSES_VERSION=$NCURSES_VERSION" >> "$GITHUB_ENV"
-          echo "UTF8PROC_VERSION=$UTF8PROC_VERSION" >> "$GITHUB_ENV"
-
-      - name: Build musl
-        if: matrix.os == 'linux'
-        run: |
-          ./scripts/build_musl.sh
-          echo "CC=${PREFIX}/bin/musl-gcc -static" >> "$GITHUB_ENV"
-
-      - name: Build libevent
-        run: ./scripts/build_libevent.sh
-
-      - name: Build ncurses
-        run: ./scripts/build_ncurses.sh
-
-      - name: Build utf8proc
-        if: matrix.os == 'macos'
-        run: ./scripts/build_utf8proc.sh
-
-      - name: Build tmux
-        run: ./scripts/build_tmux.sh
-
-      - name: Verify tmux binary
-        run: |
-          ./scripts/verify_tmux.sh
-
-      - name: Determine archive name
-        id: archive_name
-        run: |
-         if [ "${{ needs.setup.outputs.is_preview }}" = "true" ]; then
-            VERSION="$(date +%Y%m%d)-${{ needs.setup.outputs.upstream_head_sha }}"
-          else
-            VERSION="${GITHUB_REF_NAME#v}"
-          fi
-          echo "archive_name=tmux-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}.tar.gz" >> "$GITHUB_OUTPUT"
-
-      - name: Archive tmux binary
-        run: |
-          tar -czf "${{ steps.archive_name.outputs.archive_name }}" -C ${{ env.PREFIX }}/bin tmux
-
-      - name: Upload binary
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.archive_name.outputs.archive_name }}
-          path: ${{ steps.archive_name.outputs.archive_name }}
+    uses: ./.github/workflows/build.yml
+    with:
+      tmux_version: ${{ needs.setup.outputs.tmux_version }}
+      archive_version: ${{ needs.setup.outputs.archive_version }}
 
 
   collect-licenses:

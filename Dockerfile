@@ -8,6 +8,7 @@ RUN test -n "${TMUX_VERSION}" || (echo "TMUX_VERSION build argument is required.
 ARG MUSL_VERSION
 ARG LIBEVENT_VERSION
 ARG NCURSES_VERSION
+ARG UTF8PROC_VERSION
 ARG PREFIX
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -31,6 +32,7 @@ ENV CC="${PREFIX}/bin/musl-gcc -static"
 
 RUN /scripts/build_libevent.sh
 RUN /scripts/build_ncurses.sh
+RUN /scripts/build_utf8proc.sh
 RUN /scripts/build_tmux.sh
 
 FROM debian:bookworm-slim AS exporter
